@@ -8,14 +8,11 @@ service cloud.firestore {
     }
 
     // AUTH HELPERS
-    // Temporarily allowing all access as requested by user ("nao precisa de firebase")
-    // to ensure the system is accessible.
-    function isSignedIn() {
-      return true;
-    }
-
-    function isOwner() {
-      return true;
+    // Só entra quem tem um documento em admins/{uid}. Ele é criado à mão no
+    // console do Firebase: criar uma conta não dá acesso a nenhum dado.
+    function isAdmin() {
+      return request.auth != null &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function incoming() {
@@ -75,49 +72,55 @@ service cloud.firestore {
 
     // COLLECTIONS
 
+    // Cada conta só consulta se ela mesma tem acesso; ninguém altera pelo app
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
     match /customers/{customerId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner() && isValidCustomer(incoming());
-      allow update: if isOwner() && isValidCustomer(incoming());
-      allow delete: if isOwner();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidCustomer(incoming());
+      allow update: if isAdmin() && isValidCustomer(incoming());
+      allow delete: if isAdmin();
 
       match /rackets/{racketId} {
-        allow read: if isSignedIn();
-        allow create: if isOwner() && isValidRacket(incoming());
-        allow update: if isOwner() && isValidRacket(incoming());
-        allow delete: if isOwner();
+        allow read: if isAdmin();
+        allow create: if isAdmin() && isValidRacket(incoming());
+        allow update: if isAdmin() && isValidRacket(incoming());
+        allow delete: if isAdmin();
       }
     }
 
     match /inventory/{itemId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner() && isValidInventory(incoming());
-      allow update: if isOwner() && isValidInventory(incoming());
-      allow delete: if isOwner();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidInventory(incoming());
+      allow update: if isAdmin() && isValidInventory(incoming());
+      allow delete: if isAdmin();
     }
 
     match /services/{serviceId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner() && isValidService(incoming());
-      allow update: if isOwner() && isValidService(incoming());
-      allow delete: if isOwner();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidService(incoming());
+      allow update: if isAdmin() && isValidService(incoming());
+      allow delete: if isAdmin();
     }
 
     match /sales/{saleId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner() && isValidSale(incoming());
-      allow update: if isOwner() && isValidSale(incoming());
-      allow delete: if isOwner();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidSale(incoming());
+      allow update: if isAdmin() && isValidSale(incoming());
+      allow delete: if isAdmin();
     }
     
     // Config or settings
     match /settings/{docId} {
-      allow read: if isSignedIn();
-      allow write: if isOwner();
+      allow read: if isAdmin();
+      allow write: if isAdmin();
     }
 
     match /counters/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isAdmin();
     }
   }
 }

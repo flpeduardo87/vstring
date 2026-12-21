@@ -3,7 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 import { Auth } from '@/components/Auth';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Toaster } from '@/components/ui/sonner';
@@ -31,14 +34,42 @@ import { POS } from '@/components/POS';
 
 type Tab = 'pos' | 'dashboard' | 'customers' | 'services' | 'inventory' | 'financial' | 'settings';
 
+type Access = 'loading' | 'signed-out' | 'denied' | 'error' | 'granted';
+
 export default function App() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [sessionUser, setSessionUser] = useState<User | null>(null);
+  const [access, setAccess] = useState<Access>('loading');
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [tabFilter, setTabFilter] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const handleLogin = () => setIsLoggedIn(true);
-  const handleLogout = () => setIsLoggedIn(false);
+  // O acesso depende da sessão do Firebase e do documento admins/{uid}.
+  // As regras do Firestore repetem a mesma checagem no servidor.
+  useEffect(() => {
+    let current = 0;
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      const run = ++current;
+      setSessionUser(nextUser);
+      if (!nextUser) {
+        setAccess('signed-out');
+        return;
+      }
+      setAccess('loading');
+      try {
+        const admin = await getDoc(doc(db, 'admins', nextUser.uid));
+        if (run === current) setAccess(admin.exists() ? 'granted' : 'denied');
+      } catch (err) {
+        console.error('Falha ao verificar o acesso:', err);
+        if (run === current) setAccess('error');
+      }
+    });
+    return () => {
+      current = -1;
+      unsubscribe();
+    };
+  }, []);
+
+  const handleLogout = () => signOut(auth);
 
   const handleTabChange = (tab: Tab, filter: string | null = null) => {
     setActiveTab(tab);
@@ -46,13 +77,29 @@ export default function App() {
     setIsMobileMenuOpen(false);
   };
 
-  if (!isLoggedIn) {
-    return <Auth onLogin={handleLogin} />;
+  if (access === 'signed-out') {
+    return <Auth />;
   }
 
-  const user = { email: 'magnumvictor@gmail.com' };
+  if (access !== 'granted' || !sessionUser) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 min-h-screen bg-background text-foreground p-6 text-center">
+        {access === 'loading' && <p>Carregando...</p>}
+        {access === 'denied' && (
+          <>
+            <p className="font-bold">Esta conta não tem acesso ao sistema.</p>
+            <p className="text-sm text-muted-foreground">Para liberar, crie no Firestore o documento admins/{sessionUser?.uid}</p>
+          </>
+        )}
+        {access === 'error' && <p>Não foi possível verificar o acesso. Recarregue a página.</p>}
+        {access !== 'loading' && <Button variant="outline" onClick={handleLogout}>Sair</Button>}
+      </div>
+    );
+  }
+
+  const user = { email: sessionUser.email ?? '' };
   const userMetadata = {
-    full_name: 'Magnum Victor',
+    full_name: sessionUser.displayName || user.email,
     email: user.email
   };
 
@@ -109,7 +156,7 @@ export default function App() {
             <div className="flex items-center gap-3 mb-6 px-2">
               <div className="relative">
                 <img 
-                  src={`https://ui-avatars.com/api/?name=${userMetadata.full_name}&background=d9ff00&color=000`} 
+                  src={`https://ui-avatars.com/api/?name=${encodeURIComponent(userMetadata.full_name)}&background=d9ff00&color=000`} 
                   alt="Avatar" 
                   className="w-10 h-10 rounded-full border-2 border-primary/20 shadow-inner"
                 />

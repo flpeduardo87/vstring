@@ -50,7 +50,7 @@
 
 1. Clone o repositório:
    ```bash
-   git clone https://github.com/seu-usuario/vstring.git
+   git clone https://github.com/flpeduardo87/vstring.git
    cd vstring
    ```
 
@@ -75,6 +75,17 @@
    ```
    http://localhost:3000
    ```
+
+---
+
+## 🔐 Acesso ao sistema
+
+1. No console do Firebase, ative o login por e-mail e senha (e Google, se quiser) em **Authentication**.
+2. Crie a conta do usuário e copie o UID dela.
+3. No Firestore, crie o documento `admins/{UID}`. O conteúdo pode ser só `ativo: true`.
+4. Publique as regras do arquivo `firestore.rules`.
+
+Contas sem documento em `admins` não leem nem alteram nenhum dado.
 
 ---
 
